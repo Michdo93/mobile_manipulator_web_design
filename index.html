@@ -1,0 +1,194 @@
+<html>
+
+<head>
+	<title>RB KAIROS Robotnik Web Dashboard</title>
+	<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T"
+	 crossorigin="anonymous">
+	<script src="https://cdn.jsdelivr.net/npm/vue/dist/vue.js">
+
+	</script>
+	<script src="https://static.robotwebtools.org/roslibjs/current/roslib.min.js">
+
+	</script>
+
+	<style type="text/css">
+		#dragstartzone {
+			position: relative;
+			display: inline-block;
+			width: 200px;
+			height: 200px;
+			border: 1px solid #333;
+			border-radius: 50%;
+			z-index: 10;
+			-moz-user-select: -moz-none;
+			-khtml-user-select: none;
+			-webkit-user-select: none;
+		}
+
+		#dragCircle {
+			position: absolute;
+			z-index: 9;
+			border: 1px solid transparent;
+			border-radius: 50%;
+			background-color: rgba(0, 0, 0, 30%);
+			-moz-user-select: -moz-none;
+			-khtml-user-select: none;
+			-webkit-user-select: none;
+		}
+
+		#dragCircle:hover {
+			background-color: lightcoral;
+		}
+	</style>
+	<script type="text/javascript" src="https://static.robotwebtools.org/EventEmitter2/current/eventemitter2.min.js">
+
+	</script>
+
+	</script>
+	<script type="text/javascript" src="mjpegcanvas.min.js">
+
+	</script>
+
+	<script type="text/javascript" src="https://static.robotwebtools.org/EaselJS/current/easeljs.min.js">
+
+	</script>
+	<script type="text/javascript" src="https://static.robotwebtools.org/ros2djs/current/ros2d.min.js">
+
+	</script>
+
+</head>
+
+<body class="d-flex flex-column h-100">
+	<!-- header of the page -->
+	<header class="header">
+		<div class="container">
+			<div class="jumbotron text-center">
+				<h1>RB-KAIROS Control Center</h1>
+				<p>Monitor the robot remotelly.</p>
+			</div>
+		</div>
+	</header>
+
+	<!-- main content -->
+	<main id="vueApp">
+		<div class="container">
+			<div class="row">
+				<div class="col-md-4">
+					<div class="card">
+						<div class="card-body">
+							<h3>{{ menu_title }}</h3>
+							<hr>
+							<label>ROSBridge address</label>
+                            <br>
+                            <input type="text" v-model="rosbridge_address" />
+                            <br>
+                            <button class="mt-2 btn btn-success" v-if="connected" @click="disconnect">Connected!</button>
+                            <button class="mt-2 btn btn-primary" v-else @click="connect">Connect!</button>
+                            <hr>
+                            <p>Subscribing robot Data</p>
+                            <p>
+                                <span>X: {{ position.x.toFixed(2) }}</span>
+                                <br>
+                                <span>Y: {{ position.y.toFixed(2) }}</span>
+                                <br>
+                                <span>Z: {{ position.z.toFixed(2) }}</span>
+                            </p>
+                            <!--Battery Status-->
+                            <div class="container">
+                                    <h2 class="bg-success" v-show="!batteryLow">Battery Ok</h2>
+                                    <h2 class="bg-danger" v-show="batteryLow">Battery LOW</h2>
+
+                                    <div class="progress">
+                                    <div class="progress-bar bg-success" :style="bateryBarStyle" id="battery-status" v-show="!batteryLow">{{ battery }}%</div>
+                                    <div class="progress-bar bg-danger" :style="bateryBarStyle" id="battery-status" v-show="batteryLow">{{ battery }}%</div>
+                                    </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body text-center">
+                            <h2 class="text-center bg-danger" v-show="!connected">Joystick OFFLINE</h2>
+                            <h2 class="text-center bg-success" v-show="connected">Joystick ONLINE</h2>
+                            <hr>
+                            <div id="dragstartzone" @mousedown="startDrag" @mousemove="doDrag" v-show="connected">
+                            </div>
+                            <div id="dragCircle" :style="dragCircleStyle" v-show="connected"></div>
+
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <h2 class="text-center">Joystick values</h2>
+                            <hr />
+                            <p>Vertical: {{ joystick.vertical.toFixed(3) }}</p>
+                            <br />
+                            <p>Horizontal: {{ joystick.horizontal.toFixed(3) }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 col-sm-6 text-center">
+                    <h2 class="text-center">RB-KAIROS BASE CAMERA</h2>
+                    <div id="divCamera"></div>
+                </div>
+                <div class="col-md-6 col-sm-6 text-center">
+                    <h2 class="text-center">RB-KAIROS ARM CAMERA</h2>
+                    <div id="divCamera2"></div>
+                </div>
+            </div>
+            <!-- MAP -->
+            <div class="row">
+                <div class="col-md-10 text-center my-2">
+                    <h2 class="text-center">MAP</h2>
+                    <h5>Parameter: ZOOM Factor</h5>
+                    <input type="range" min="0" max="20" step="1" v-model.number="zoom_factor"/>
+                    <p>{{ zoom_factor }}</p>
+                    <div id="map"></div>
+                </div>
+                <div class="col-md-2 col-sm-6" style="overflow:auto;">
+                    <div class="col-md-12 text-center" v-show="connected">
+                        <h2 class="text-center bg-success" v-show="connected">ACTIONS ONLINE</h2>
+                        <div>
+                            <label>Goal</label>
+                            <input type="number" v-model.number="action.goal.total" />
+                            <button :disabled="!connected || action.status.status == 1" @click="sendGoal">Start</button>
+                            <button :disabled="!connected || ![1].includes(action.status.status)" @click="cancelGoal">Cancel</button>
+                        </div>
+                        <div>
+                            <label>Feedback</label>
+                            <input type="number" disabled readonly="readonly" v-model="action.feedback.progress" />
+                        </div>
+                        <div>
+                            <label>Result</label>
+                            <input type="number" disabled readonly="readonly" v-model="action.result.result" />
+                        </div>
+                        <div>
+                            <label>Status</label>
+                            <p>{{ action.status.text }}</p>
+                        </div>
+                    </div>
+                    <h2 class="text-center bg-danger" v-show="!connected">ACTIONS OFFLINE</h2>
+                </div>
+            </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- footer -->
+    <footer class="footer mt-auto bg-dark text-light">
+        <div class="container">
+            <h5>page ends here!</h5>
+        </div>
+    </footer>
+
+    <script src="main.js">
+
+    </script>
+</body>
+
+</html>
